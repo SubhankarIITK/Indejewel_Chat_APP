@@ -2,17 +2,18 @@
 
 ## Backend
 
-- Prerequisites: Node.js, PostgreSQL
-- Create a database, for example `chat_app`
+- Prerequisites: Node.js, MongoDB Atlas (or any MongoDB instance)
 - In `backend/.env` set:
 
-  `DATABASE_URL="postgresql://USER:PASSWORD@localhost:5432/chat_app?schema=public"`
+  `DATABASE_URL="mongodb+srv://USER:PASSWORD@cluster-host/database?options"`
 
-- From `backend` install and migrate:
+  Use the connection string from MongoDB Atlas. It must start with
+  `mongodb://` or `mongodb+srv://`.
+
+- From `backend` install dependencies and seed:
 
   - `npm install`
-  - `npx prisma migrate dev --name init`
-  - `npm run seed`
+  - `npm run seed` (optional, seeding also runs automatically on server start)
 
 - Start the backend:
 
@@ -32,16 +33,17 @@ The frontend runs on `http://localhost:5173`.
 
 ## Read / Unread Mechanism
 
-- Messages are stored in `messages`
-- Read events are stored in `message_reads`
+- Messages are stored in the `messages` collection
+- Read events are stored in the `messagereads` collection
 - A message is unread for a user when:
   - It belongs to the conversation
   - It was sent by the other user
-  - No row exists in `message_reads` for that user and message
-- Opening a conversation runs a transaction that:
-  - Finds all unread messages for the user
-  - Inserts rows into `message_reads` with the current UTC time
-  - Returns messages in chronological order and the unread count from the database
+  - No document exists in `messagereads` for that user and message
+- Opening a conversation uses a MongoDB transaction that:
+  - Loads all messages in chronological order
+  - Finds unread messages for the user
+  - Inserts `messagereads` documents with the current UTC time
+  - Recomputes the unread count directly from the database
 
 ## API List
 
@@ -53,7 +55,7 @@ Base URL: `http://localhost:4000/api`
   - Marks unread messages as read in a transaction
   - Returns messages in chronological order and the updated unread count
 - `POST /messages`
-  - Body: `{ "conversationId": number, "senderId": number, "content": string }`
+  - Body: `{ "conversationId": string, "senderId": number, "content": string }`
   - Creates a new message and marks it as read for the sender
 
 ### Curl Examples
@@ -70,11 +72,10 @@ Open a conversation as Alice and mark messages as read:
 curl "http://localhost:4000/api/conversations/1/messages?userId=1"
 ```
 
-Send a message from Alice in conversation 1:
+Send a message from Alice in a given conversation:
 
 ```bash
 curl -X POST "http://localhost:4000/api/messages" \
   -H "Content-Type: application/json" \
-  -d '{"conversationId":1,"senderId":1,"content":"Hello from curl"}'
+  -d '{"conversationId":"<conversationId>","senderId":1,"content":"Hello from curl"}'
 ```
-
